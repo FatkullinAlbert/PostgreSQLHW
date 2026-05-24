@@ -1,0 +1,14 @@
+---
+- name: install PostgreSQL 14
+  apt:
+    name:
+      - postgresql
+      - postgresql-contrib
+    state: present
+    update_cache: true
+
+- name: enable and start postgresql
+  service:
+    name: postgresql
+    state: started
+    enabled: true

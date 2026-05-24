@@ -1,0 +1,85 @@
+---
+- name: install python dependencies for postgresql modules
+  apt:
+    name:
+      - python3-pexpect
+      - python3-psycopg2
+    state: present
+    update_cache: true
+
+- name: create replicator user on node1
+  become_user: postgres
+  postgresql_user:
+    name: replication
+    password: '{{ replicator_password }}'
+    role_attr_flags: REPLICATION
+  ignore_errors: true
+  when: ansible_hostname == "node1"
+
+- name: stop postgresql on node2 before sync
+  service:
+    name: postgresql
+    state: stopped
+  when: ansible_hostname == "node2"
+
+- name: copy postgresql.conf to node1
+  template:
+    src: postgresql.conf.j2
+    dest: /etc/postgresql/14/main/postgresql.conf
+    owner: postgres
+    group: postgres
+    mode: '0600'
+  when: ansible_hostname == "node1"
+
+- name: copy pg_hba.conf to node1
+  template:
+    src: pg_hba.conf.j2
+    dest: /etc/postgresql/14/main/pg_hba.conf
+    owner: postgres
+    group: postgres
+    mode: '0600'
+  when: ansible_hostname == "node1"
+
+- name: restart postgresql on node1
+  service:
+    name: postgresql
+    state: restarted
+  when: ansible_hostname == "node1"
+
+- name: remove old data on node2
+  file:
+    path: /var/lib/postgresql/14/main/
+    state: absent
+  when: ansible_hostname == "node2"
+
+- name: copy data from master to slave via pg_basebackup
+  become_user: postgres
+  expect:
+    command: 'pg_basebackup -h {{ master_ip }} -U replication -p 5432 -D /var/lib/postgresql/14/main/ -R -P'
+    responses:
+      '.*Password*': "{{ replicator_password }}"
+  when: ansible_hostname == "node2"
+
+- name: copy postgresql.conf to node2
+  template:
+    src: postgresql.conf.j2
+    dest: /etc/postgresql/14/main/postgresql.conf
+    owner: postgres
+    group: postgres
+    mode: '0600'
+  when: ansible_hostname == "node2"
+
+- name: copy pg_hba.conf to node2
+  template:
+    src: pg_hba.conf.j2
+    dest: /etc/postgresql/14/main/pg_hba.conf
+    owner: postgres
+    group: postgres
+    mode: '0600'
+  when: ansible_hostname == "node2"
+
+- name: start postgresql on node2
+  service:
+    name: postgresql
+    state: started
+  when: ansible_hostname == "node2"

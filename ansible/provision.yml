@@ -1,0 +1,25 @@
+---
+- name: Установка базовых утилит на все хосты
+  hosts: all
+  become: yes
+  tasks:
+    - name: install vim and telnet
+      apt:
+        name:
+          - vim
+          - telnet
+        state: present
+        update_cache: true
+
+- name: Установка PostgreSQL и настройка репликации
+  hosts: node1,node2
+  become: yes
+  roles:
+    - install_postgres
+    - postgres_replication
+
+- name: Настройка резервного копирования barman
+  hosts: all
+  become: yes
+  roles:
+    - install_barman
